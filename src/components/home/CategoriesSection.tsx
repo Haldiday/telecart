@@ -226,7 +226,7 @@ export default function CategoriesSection({ sectionId, backgroundColor: propBack
 
                   {/* Expanded Subcategories */}
                   {isExpanded && (
-                    <div className="bg-white border-l border-border/30 ml-4">
+                    <div className="bg-white border-l border-border/30">
                       {category.subcategories.map((sub) => {
                         const isSubExpanded = subcategoryExpanded[sub.id];
                         const displayBrands = sub.brands;

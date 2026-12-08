@@ -1189,7 +1189,7 @@ export default function AdminDashboard() {
 
         let subBrands;
         try {
-          const result = await supabase.from('subcategory_brands' as any).select('*');
+          const result = await supabase.from('subcategory_brands' as any).select('*').order('sort_order', { ascending: true });
           subBrands = result;
         } catch {
           subBrands = { data: [] };
@@ -1629,7 +1629,7 @@ export default function AdminDashboard() {
     ]);
     let subBrands;
     try {
-      const result = await supabase.from('subcategory_brands' as any).select('*');
+      const result = await supabase.from('subcategory_brands' as any).select('*').order('sort_order', { ascending: true });
       subBrands = result;
     } catch {
       subBrands = { data: [] };
@@ -4116,6 +4116,15 @@ export default function AdminDashboard() {
         overview_points_heading: editKeyFeaturesTabLabelState[subcategory.id] || subcategory.overview_points_heading || 'Header',
         detail_description: subcategory.detail_description || null,
         hero_background_color: subcategory.hero_background_color || null,
+        button_1_text: subcategory.button_1_text || null,
+        button_1_link: subcategory.button_1_link || null,
+        button_1_visible: subcategory.button_1_visible ?? false,
+        button_2_text: subcategory.button_2_text || null,
+        button_2_link: subcategory.button_2_link || null,
+        button_2_visible: subcategory.button_2_visible ?? false,
+        button_3_text: subcategory.button_3_text || null,
+        button_3_link: subcategory.button_3_link || null,
+        button_3_visible: subcategory.button_3_visible ?? false,
         is_visible: subcategory.is_visible ?? true,
         show_brands: editShowBrandsState[subcategory.id] ?? subcategory.show_brands ?? true,
         show_about_section: editShowAboutSectionState[subcategory.id] ?? subcategory.show_about_section ?? true,
@@ -4145,6 +4154,25 @@ export default function AdminDashboard() {
       await saveAboutSections(subcategory.id);
       await saveKeyFeaturesSections(subcategory.id, editSubOverviewPointsState[subcategory.id] || editSubOverviewPoints);
 
+      const persistedBrandIds = new Set(
+        (editSubBrandsState[subcategory.id] || [])
+          .map((brand) => brand.id)
+          .filter((id): id is string => Boolean(id)),
+      );
+      const brandOrderUpdates = await Promise.all(
+        editSubBrands.flatMap((brand, index) => (
+          brand.id && persistedBrandIds.has(brand.id)
+            ? [supabase
+              .from('subcategory_brands')
+              .update({ sort_order: index })
+              .eq('id', brand.id)
+              .eq('subcategory_id', subcategory.id)]
+            : []
+        )),
+      );
+      const brandOrderError = brandOrderUpdates.find((result) => result.error)?.error;
+      if (brandOrderError) throw brandOrderError;
+
       const isCreate = !subcategories.some((item) => item.id === subcategory.id);
       void recordAudit({
         module: 'subcategories',
@@ -4158,7 +4186,7 @@ export default function AdminDashboard() {
         const exists = current.some((item) => item.id === subcategory.id);
         return exists ? current.map((item) => item.id === subcategory.id ? { ...item, ...subcategoryRow } : item) : [...current, subcategoryRow as Subcategory];
       });
-      setEditSubBrandsState((current) => ({ ...current, [subcategory.id]: editSubBrandsState[subcategory.id] || editSubBrands }));
+      setEditSubBrandsState((current) => ({ ...current, [subcategory.id]: editSubBrands }));
       await refreshCategoryListData();
       setEditingSubcategoryId(null);
       toast.success('Subcategory saved!');
@@ -6892,7 +6920,7 @@ export default function AdminDashboard() {
                                       setEditingBrandId(id);
                                       setEditingBrand(draft);
                                     }}
-                                    disabled={editSubBrands.length >= 10 || !subcategories.some((subcategory) => subcategory.id === editingSub.id)}
+                                    disabled={!subcategories.some((subcategory) => subcategory.id === editingSub.id)}
                                     className="text-sm text-primary font-semibold hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     + Add Brand
