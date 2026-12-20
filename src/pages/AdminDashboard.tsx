@@ -2977,7 +2977,7 @@ export default function AdminDashboard() {
     toast.success('Ad order saved!');
   }
 
-  function handleSubcategoryDragEnd(event: DragEndEvent) {
+  async function handleSubcategoryDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
@@ -2990,7 +2990,32 @@ export default function AdminDashboard() {
       sort_order: index,
     }));
 
-    setEditSubs(newOrder);
+    const persistedSubcategoryIds = new Set(subcategories.map((subcategory) => subcategory.id));
+    try {
+      const updates = await Promise.all(
+        newOrder.flatMap((subcategory, index) => (
+          persistedSubcategoryIds.has(subcategory.id)
+            ? [supabase
+              .from('subcategories')
+              .update({ sort_order: index })
+              .eq('id', subcategory.id)
+              .eq('category_id', subcategory.category_id)]
+            : []
+        )),
+      );
+      const updateError = updates.find((result) => result.error)?.error;
+      if (updateError) throw updateError;
+
+      setEditSubs(newOrder);
+      setSubcategories((current) => current.map((subcategory) => {
+        const reordered = newOrder.find((item) => item.id === subcategory.id);
+        return reordered ? { ...subcategory, sort_order: reordered.sort_order } : subcategory;
+      }));
+      toast.success('Subcategory order saved!');
+    } catch (error) {
+      console.error('Error updating subcategory order:', error instanceof Error ? error.message : JSON.stringify(error));
+      toast.error('Failed to save subcategory order.');
+    }
   }
 
   function handleBrandDragEnd(event: DragEndEvent) {

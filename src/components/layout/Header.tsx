@@ -5,6 +5,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useSearch } from '@/contexts/SearchContext';
 import { useAuth } from '@/contexts/AuthContext';
 import type { SearchResult } from '@/contexts/SearchContext';
+import { buildHeaderNavigationSections, type HeaderNavigationSection } from './headerNavigation';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,14 +15,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-
-interface PageSection {
-  id: string;
-  section_type: string;
-  name: string;
-  sort_order: number;
-  is_visible: boolean;
-}
 
 interface HeaderSettings {
   leave_review_text: string;
@@ -127,7 +120,8 @@ export default function Header() {
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
   const [mobileCategorySearchQuery, setMobileCategorySearchQuery] = useState('');
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
-  const [sections, setSections] = useState<PageSection[]>([]);
+  const [sections, setSections] = useState<HeaderNavigationSection[]>([]);
+  const navigationSections = buildHeaderNavigationSections(sections);
   const [headerSettings, setHeaderSettings] = useState<HeaderSettings>(() => getCachedHeaderSettings());
   const menuRef = useRef<HTMLDivElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
@@ -278,8 +272,7 @@ export default function Header() {
     const loadSections = async () => {
       const { data: sectionsData } = await supabase
         .from('page_sections')
-        .select('id, section_type, name, sort_order, is_visible')
-        .eq('section_type', 'categories')
+        .select('id, section_type, name, heading, show_heading, sort_order, is_visible')
         .order('sort_order');
 
       if (!sectionsData) {
@@ -593,7 +586,7 @@ export default function Header() {
                 >
                   <div className="px-8 py-6 bg-white overflow-y-auto max-h-[calc(100vh-120px)] custom-scrollbar">
                       <div className="grid grid-cols-5 gap-1">
-                        {sections.map((section) => (
+                        {navigationSections.map((section) => (
                           <div key={section.id} className="border-r border-gray-100 last:border-0 pr-2">
                             <button
                               onClick={(e) => {
@@ -701,7 +694,7 @@ export default function Header() {
                     </div>
 
                     <div className="space-y-1">
-                      {sections
+                      {navigationSections
                         .filter((section) => {
                           if (!mobileCategorySearchQuery.trim()) return true;
                           return section.name.toLowerCase().includes(mobileCategorySearchQuery.trim().toLowerCase());

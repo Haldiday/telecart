@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useSearch } from '@/contexts/SearchContext';
@@ -60,6 +60,7 @@ async function fetchHeroSettings() {
 export default function Index() {
   const queryClient = useQueryClient();
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [headerReservedHeight, setHeaderReservedHeight] = useState<number | null>(null);
   const heroSectionRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -146,6 +147,43 @@ export default function Index() {
   const isLoading = sectionsQuery.isLoading;
   const sections = sectionsQuery.data || [];
   const heroSettings = heroSettingsQuery.data || null;
+  const isHeroVisible = heroSettings?.hero_visible ?? true;
+  const visibleSections = sections.filter(s => s.is_visible && s.section_type !== 'hero');
+  const firstRenderedSectionId = visibleSections.find(section => SECTION_MAP[section.section_type])?.id;
+
+  useLayoutEffect(() => {
+    const header = document.querySelector('header');
+    if (!header) return;
+
+    const nextElement = header.nextElementSibling;
+    const stickySearch = showMobileStickySearch
+      && nextElement instanceof HTMLElement
+      && window.getComputedStyle(nextElement).position === 'fixed'
+      ? nextElement
+      : null;
+
+    const updateHeaderReservedHeight = () => {
+      const headerBottom = header.getBoundingClientRect().bottom;
+      const stickySearchBottom = stickySearch?.getBoundingClientRect().bottom ?? 0;
+      setHeaderReservedHeight(Math.max(headerBottom, stickySearchBottom));
+    };
+
+    updateHeaderReservedHeight();
+    window.addEventListener('resize', updateHeaderReservedHeight);
+
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.removeEventListener('resize', updateHeaderReservedHeight);
+    }
+
+    const resizeObserver = new ResizeObserver(updateHeaderReservedHeight);
+    resizeObserver.observe(header);
+    if (stickySearch) resizeObserver.observe(stickySearch);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', updateHeaderReservedHeight);
+    };
+  }, [showMobileStickySearch]);
 
   useEffect(() => {
     // Only scroll after sections are loaded
@@ -183,21 +221,22 @@ export default function Index() {
       <main
         data-scroll-container="home"
         data-scroll-ready={!isLoading ? 'home' : undefined}
-        className={`flex-1 ${showMobileStickySearch ? 'pt-40' : 'pt-24'} md:pt-32`}
+        className={`flex-1 ${isHeroVisible || headerReservedHeight === null ? `${showMobileStickySearch ? 'pt-40' : 'pt-24'} md:pt-32` : ''}`}
+        style={!isHeroVisible && headerReservedHeight !== null ? { paddingTop: `${headerReservedHeight}px` } : undefined}
       >
         {isLoading ? (
           // Placeholder to prevent footer from showing early
           <div className="h-screen" />
         ) : (
           <>
-            {/* Always render Hero Section first */}
-            <div ref={heroSectionRef}>
-              <HeroSection heroSettings={heroSettings} />
-            </div>
+            {isHeroVisible && (
+              <div ref={heroSectionRef}>
+                <HeroSection heroSettings={heroSettings} />
+              </div>
+            )}
 
             {/* Render other sections from database */}
-            {sections
-              .filter(s => s.is_visible && s.section_type !== 'hero')
+            {visibleSections
               .map((section) => {
                 const Component = SECTION_MAP[section.section_type];
                 if (!Component) return null;
@@ -220,13 +259,24 @@ export default function Index() {
                 // Apply background color to section container if specified
                 if (section.background_color) {
                   return (
-                    <div key={section.id} style={{ backgroundColor: section.background_color }}>
+                    <div
+                      key={section.id}
+                      ref={!isHeroVisible && section.id === firstRenderedSectionId ? heroSectionRef : undefined}
+                      style={{ backgroundColor: section.background_color }}
+                    >
                       {sectionContent}
                     </div>
                   );
                 }
 
-                return <div key={section.id}>{sectionContent}</div>;
+                return (
+                  <div
+                    key={section.id}
+                    ref={!isHeroVisible && section.id === firstRenderedSectionId ? heroSectionRef : undefined}
+                  >
+                    {sectionContent}
+                  </div>
+                );
               })}
           </>
         )}
